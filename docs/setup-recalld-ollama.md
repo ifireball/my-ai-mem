@@ -70,6 +70,15 @@ See [templates/recalld/config.toml](../templates/recalld/config.toml).
 
 ## 5. Run & Verify `recalld`
 
+Run the bundled verification script at any time:
+
+```bash
+./scripts/verify-setup.sh          # full check (wakes Ollama + tests /health)
+./scripts/verify-setup.sh --quick  # non-waking check (tools, systemd, chezmoi, daemon)
+```
+
+Or run the checks manually:
+
 - **Unix-socket daemon** (used by `recalld mcp` and `recalld ui`):
   ```bash
   recalld daemon start
