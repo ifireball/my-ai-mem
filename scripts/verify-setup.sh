@@ -162,6 +162,13 @@ else
   fail "missing Pi recalld-memory extension: $pi_ext"
 fi
 
+curation_skill="$HOME/.agents/skills/memory-curation/SKILL.md"
+if [[ -f "$curation_skill" ]]; then
+  pass "memory-curation skill present ($curation_skill)"
+else
+  fail "missing memory-curation skill: $curation_skill"
+fi
+
 if command -v chezmoi >/dev/null 2>&1 && chezmoi source-path >/dev/null 2>&1; then
   managed_files=(
     "$HOME/.config/mise/config.toml"
@@ -174,12 +181,13 @@ if command -v chezmoi >/dev/null 2>&1 && chezmoi source-path >/dev/null 2>&1; th
     "$HOME/.gemini/config/hooks.json"
     "$HOME/.gemini/config/scripts/recalld_memory_hook.py"
     "$HOME/.pi/agent/extensions/recalld-memory.ts"
+    "$HOME/.agents/skills/memory-curation/SKILL.md"
   )
   diff_out="$(chezmoi diff -- "${managed_files[@]}" 2>&1 || true)"
   if [[ -z "$diff_out" ]]; then
-    pass "chezmoi matches host for mise, recalld, ollama systemd, agent AGENTS.md, and lifecycle hook files"
+    pass "chezmoi matches host for mise, recalld, ollama systemd, agent AGENTS.md, lifecycle hooks, and memory-curation skill"
   else
-    fail "chezmoi drift detected in managed recalld/ollama/mise/agent/hook files (run: chezmoi diff)"
+    fail "chezmoi drift detected in managed recalld/ollama/mise/agent/hook/skill files (run: chezmoi diff)"
     printf '%s\n' "$diff_out" | sed 's/^/    /'
   fi
 else
