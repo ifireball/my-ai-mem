@@ -135,12 +135,31 @@ else
   fail "ollama-proxy.socket state is enabled=${socket_enabled:-unknown}, active=${socket_active:-unknown}"
 fi
 
-printf '\n3. Config files & chezmoi sync\n'
+printf '\n3. Config files, lifecycle hooks & chezmoi sync\n'
 recalld_cfg="$HOME/.recalld/config.toml"
 if [[ -f "$recalld_cfg" ]]; then
   pass "$recalld_cfg exists"
 else
   fail "missing $recalld_cfg"
+fi
+
+agy_hooks="$HOME/.gemini/config/hooks.json"
+agy_hook_script="$HOME/.gemini/config/scripts/recalld_memory_hook.py"
+if [[ -f "$agy_hooks" && -x "$agy_hook_script" ]] && python3 -c '
+import json, pathlib, sys
+data = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+sys.exit(0 if isinstance(data, dict) and "recalld-memory" in data else 1)
+' "$agy_hooks" 2>/dev/null; then
+  pass "Antigravity recalld-memory hook configured ($agy_hooks -> $agy_hook_script)"
+else
+  fail "Antigravity recalld-memory hook missing or invalid ($agy_hooks / $agy_hook_script)"
+fi
+
+pi_ext="$HOME/.pi/agent/extensions/recalld-memory.ts"
+if [[ -f "$pi_ext" ]]; then
+  pass "Pi recalld-memory extension present ($pi_ext)"
+else
+  fail "missing Pi recalld-memory extension: $pi_ext"
 fi
 
 if command -v chezmoi >/dev/null 2>&1 && chezmoi source-path >/dev/null 2>&1; then
@@ -152,12 +171,15 @@ if command -v chezmoi >/dev/null 2>&1 && chezmoi source-path >/dev/null 2>&1; th
     "$HOME/.config/systemd/user/ollama.service"
     "$HOME/.pi/agent/AGENTS.md"
     "$HOME/.gemini/config/AGENTS.md"
+    "$HOME/.gemini/config/hooks.json"
+    "$HOME/.gemini/config/scripts/recalld_memory_hook.py"
+    "$HOME/.pi/agent/extensions/recalld-memory.ts"
   )
   diff_out="$(chezmoi diff -- "${managed_files[@]}" 2>&1 || true)"
   if [[ -z "$diff_out" ]]; then
-    pass "chezmoi matches host for mise, recalld, ollama systemd, and agent AGENTS.md files"
+    pass "chezmoi matches host for mise, recalld, ollama systemd, agent AGENTS.md, and lifecycle hook files"
   else
-    fail "chezmoi drift detected in managed recalld/ollama/mise/agent files (run: chezmoi diff)"
+    fail "chezmoi drift detected in managed recalld/ollama/mise/agent/hook files (run: chezmoi diff)"
     printf '%s\n' "$diff_out" | sed 's/^/    /'
   fi
 else

@@ -8,8 +8,12 @@ Cross-agent, cross-machine local-first AI memory setup and tooling.
 - [docs/namespace-taxonomy.md](docs/namespace-taxonomy.md) — Single-namespace mode (`[namespaces] mode = "single"`), structured tag taxonomy, FSRS decay policy, global gitignore, and multi-mode migration guide
 - [docs/mcp-setup.md](docs/mcp-setup.md) — Orca MCP registration (`stdio` via `mise` shim), cross-agent propagation (`pi` and `antigravity`), tool permissions, and verification workflow
 - [docs/agent-rules.md](docs/agent-rules.md) — Always-on global memory protocol for Pi (`~/.pi/agent/AGENTS.md`) and Antigravity (`~/.gemini/config/AGENTS.md`), `chezmoi` sync, and non-polluting smoke tests
+- [docs/lifecycle-hooks.md](docs/lifecycle-hooks.md) — Low-noise static lifecycle memory nudges for Antigravity (`~/.gemini/config/hooks.json`) and Pi (`~/.pi/agent/extensions/recalld-memory.ts`), `chezmoi` sync, and smoke tests
 - [scripts/verify-setup.sh](scripts/verify-setup.sh) — Non-intrusive verification script for `mise` pins, Ollama socket activation, `chezmoi` drift, `recalld` daemon `check_health` RPC, Orca MCP registration, and embeddings (`--quick` skips waking Ollama)
+- `templates/antigravity/hooks-recalld-memory.json` — Portable `"recalld-memory"` top-level hook entry for `~/.gemini/config/hooks.json`
+- `templates/antigravity/recalld_memory_hook.py` — Static, debounced `SessionStart` / `PreInvocation` hook script for Antigravity
 - `templates/mise/tools.toml` — Global `mise` tool entries for `recalld` and `ollama`
+- `templates/pi/recalld-memory.ts` — Lightweight Pi extension injecting hidden (`display: false`) startup, subagent, compaction, and periodic turn nudges
 - `templates/recalld/config.toml` — Sanitized `~/.recalld/config.toml` template (configured with `[namespaces] mode = "single"`)
 - `templates/recalld/project.recalld.toml` — Optional per-directory `.recalld.toml` reference template for multi-namespace mode
 - `templates/rules/recalld-memory.md` — Canonical concise `## AI memory (recalld)` global rule snippet for agent `AGENTS.md` files
