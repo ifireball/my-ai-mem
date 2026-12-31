@@ -1,0 +1,7 @@
+# Global mise tool additions for local recalld + Ollama
+# Add via:
+#   mise use -g github:calebevans/recalld
+#   mise use -g ollama
+[tools]
+ollama = "latest"
+"github:calebevans/recalld" = "latest"
