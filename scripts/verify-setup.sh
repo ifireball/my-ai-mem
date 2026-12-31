@@ -150,12 +150,14 @@ if command -v chezmoi >/dev/null 2>&1 && chezmoi source-path >/dev/null 2>&1; th
     "$HOME/.config/systemd/user/ollama-proxy.socket"
     "$HOME/.config/systemd/user/ollama-proxy.service"
     "$HOME/.config/systemd/user/ollama.service"
+    "$HOME/.pi/agent/AGENTS.md"
+    "$HOME/.gemini/config/AGENTS.md"
   )
   diff_out="$(chezmoi diff -- "${managed_files[@]}" 2>&1 || true)"
   if [[ -z "$diff_out" ]]; then
-    pass "chezmoi matches host for mise, recalld, and ollama systemd files"
+    pass "chezmoi matches host for mise, recalld, ollama systemd, and agent AGENTS.md files"
   else
-    fail "chezmoi drift detected in managed recalld/ollama/mise files (run: chezmoi diff)"
+    fail "chezmoi drift detected in managed recalld/ollama/mise/agent files (run: chezmoi diff)"
     printf '%s\n' "$diff_out" | sed 's/^/    /'
   fi
 else
