@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Verify local recalld + socket-activated Ollama setup.
 # Usage:
-#   ./scripts/verify-setup.sh           # Full check (wakes Ollama + checks recalld /health)
-#   ./scripts/verify-setup.sh --quick   # Non-waking check (tools, systemd, chezmoi, daemon)
+#   ./scripts/verify-setup.sh           # Full check (wakes Ollama to verify embeddings)
+#   ./scripts/verify-setup.sh --quick   # Non-waking check (tools, systemd, chezmoi, daemon RPC)
 set -euo pipefail
 
 QUICK=0
@@ -17,14 +17,13 @@ Usage: verify-setup.sh [OPTIONS]
 Verify local recalld + socket-activated Ollama setup.
 
 Options:
-  --quick, --no-wake  Skip checks that wake Ollama or temporarily restart recalld daemon
+  --quick, --no-wake  Skip checks that wake Ollama
   -h, --help          Show this help message
 
 Environment overrides:
   EMBED_MODEL          Expected Ollama embedding model (default: embeddinggemma:300m)
   EMBED_DIMS           Expected embedding vector dimensions (default: 768)
   OLLAMA_URL           Ollama base URL (default: http://localhost:11434)
-  RECALLD_HEALTH_PORT  Loopback port for temporary recalld serve /health check (default: auto)
 EOF
 }
 
@@ -163,12 +162,12 @@ else
   warn "chezmoi not installed or not initialized; skipped drift check"
 fi
 
-printf '\n4. recalld daemon\n'
-daemon_was_running=0
+printf '\n4. recalld daemon (non-intrusive Unix-socket check_health RPC)\n'
+daemon_sock=""
 if daemon_status="$(recalld daemon status 2>&1)"; then
   if printf '%s\n' "$daemon_status" | grep -q 'status: ok'; then
-    daemon_was_running=1
     pass "recalld daemon is running (status: ok)"
+    daemon_sock="$(printf '%s\n' "$daemon_status" | awk '/^[[:space:]]*socket:/ {print $2; exit}')"
   else
     fail "recalld daemon status did not report ok: $daemon_status"
   fi
@@ -176,8 +175,50 @@ else
   fail "recalld daemon is not running (run: recalld daemon start)"
 fi
 
+if [[ -n "$daemon_sock" && -S "$daemon_sock" ]]; then
+  rpc_check="$(SOCK_PATH="$daemon_sock" python3 -c '
+import json, os, socket, struct, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(5)
+s.connect(os.environ["SOCK_PATH"])
+req = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "check_health", "params": None}).encode()
+s.sendall(struct.pack(">I", len(req)) + req)
+hdr = b""
+while len(hdr) < 4:
+    chunk = s.recv(4 - len(hdr))
+    if not chunk:
+        sys.exit("truncated frame header")
+    hdr += chunk
+length = struct.unpack(">I", hdr)[0]
+buf = b""
+while len(buf) < length:
+    chunk = s.recv(length - len(buf))
+    if not chunk:
+        sys.exit("truncated frame body")
+    buf += chunk
+resp = json.loads(buf)
+if resp.get("error"):
+    print("BAD|rpc error: " + str(resp["error"]))
+    sys.exit(0)
+res = resp.get("result") or {}
+status = res.get("status")
+subs = res.get("subsystems") or []
+bad = [x.get("name", "?") + "=" + str(x.get("status")) for x in subs if x.get("status") != "ok"]
+if status == "ok" and not bad:
+    names = ", ".join(x.get("name", "?") for x in subs) or "none"
+    print("OK|status=ok, uptime=" + str(res.get("uptimeSecs", "?")) + "s, subsystems=" + names)
+else:
+    print("BAD|status=" + str(status) + ", bad=" + str(bad))
+' 2>&1 || true)"
+  if [[ "$rpc_check" == OK\|* ]]; then
+    pass "daemon check_health RPC ok (${rpc_check#OK|})"
+  else
+    fail "daemon check_health RPC failed (${rpc_check#BAD|})"
+  fi
+fi
+
 if [[ "$QUICK" -eq 1 ]]; then
-  printf '\n5. Live checks skipped (--quick)\n'
+  printf '\n5. Ollama embedding checks skipped (--quick)\n'
 else
   printf '\n5. Ollama model & embedding check (wakes socket)\n'
   if command -v ollama >/dev/null 2>&1 && ollama list 2>/dev/null | awk 'NR>1 {print $1}' | grep -Fxq "$EMBED_MODEL"; then
@@ -202,78 +243,6 @@ print(d.get("model", ""), len(embs[0]) if embs else 0)
     fi
   else
     fail "failed to query $OLLAMA_URL/api/embed"
-  fi
-
-  printf '\n6. recalld HTTP /health check\n'
-  health_port="${RECALLD_HEALTH_PORT:-}"
-  if [[ -z "$health_port" ]]; then
-    health_port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
-  fi
-  serve_pid=""
-  serve_log="$(mktemp)"
-  cleanup() {
-    if [[ -n "$serve_pid" ]] && kill -0 "$serve_pid" 2>/dev/null; then
-      kill "$serve_pid" 2>/dev/null || true
-      wait "$serve_pid" 2>/dev/null || true
-    fi
-    rm -f "$serve_log"
-    if [[ "$daemon_was_running" -eq 1 ]]; then
-      recalld daemon start >/dev/null 2>&1 || true
-    fi
-  }
-  trap cleanup EXIT
-
-  if [[ "$daemon_was_running" -eq 1 ]]; then
-    recalld daemon stop >/dev/null 2>&1
-  fi
-
-  recalld serve --bind "127.0.0.1:$health_port" >"$serve_log" 2>&1 &
-  serve_pid=$!
-
-  health_json=""
-  for _ in $(seq 1 40); do
-    if ! kill -0 "$serve_pid" 2>/dev/null; then
-      break
-    fi
-    if health_json="$(curl -fsS --max-time 2 "http://127.0.0.1:$health_port/health" 2>/dev/null)"; then
-      break
-    fi
-    sleep 0.25
-  done
-
-  if [[ -n "$health_json" ]]; then
-    health_check="$(printf '%s' "$health_json" | python3 -c '
-import json, sys
-d = json.load(sys.stdin)
-status = d.get("status")
-subs = d.get("subsystems", {})
-down = [k for k, v in subs.items() if v.get("status") != "up"]
-if status == "healthy" and not down:
-    print(f"OK|{len(subs)} subsystems up")
-else:
-    print(f"BAD|status={status}, down={down}")
-')"
-    if [[ "$health_check" == OK\|* ]]; then
-      pass "recalld serve /health healthy (${health_check#OK|})"
-    else
-      fail "recalld serve /health unhealthy (${health_check#BAD|})"
-    fi
-  else
-    fail "recalld serve /health did not respond on 127.0.0.1:$health_port"
-    if [[ -s "$serve_log" ]]; then
-      tail -n 10 "$serve_log" | sed 's/^/    /'
-    fi
-  fi
-
-  # Stop temporary server and restore daemon right away so summary reflects live state.
-  cleanup
-  trap - EXIT
-  if [[ "$daemon_was_running" -eq 1 ]]; then
-    if recalld daemon status >/dev/null 2>&1; then
-      pass "recalld daemon restored"
-    else
-      fail "failed to restore recalld daemon"
-    fi
   fi
 fi
 

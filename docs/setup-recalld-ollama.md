@@ -73,8 +73,8 @@ See [templates/recalld/config.toml](../templates/recalld/config.toml).
 Run the bundled verification script at any time:
 
 ```bash
-./scripts/verify-setup.sh          # full check (wakes Ollama + tests /health)
-./scripts/verify-setup.sh --quick  # non-waking check (tools, systemd, chezmoi, daemon)
+./scripts/verify-setup.sh          # full check (wakes Ollama to verify embeddings; never restarts recalld)
+./scripts/verify-setup.sh --quick  # non-waking check (tools, systemd, chezmoi, daemon check_health RPC)
 ```
 
 Or run the checks manually:
