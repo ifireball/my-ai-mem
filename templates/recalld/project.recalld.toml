@@ -1,0 +1,18 @@
+# Optional per-directory recalld configuration (for [namespaces] mode = "multi" only).
+#
+# In single-namespace mode (`[namespaces] mode = "single"`), recalld ignores
+# `.recalld.toml` files with a warning and routes all MCP calls to `default`.
+#
+# If you switch to multi-namespace mode:
+#   1. Place this file as `.recalld.toml` at a project root or worktree parent
+#      (for example `~/orca/workspaces/<repo>/.recalld.toml` or `~/src/<host>/<org>/.recalld.toml`).
+#   2. Keep `.recalld.toml` in your global gitignore (`~/.config/git/ignore`) so
+#      in-repo copies stay untracked.
+#   3. Create the namespace in `~/.recalld/data` first (`create_namespace`);
+#      `.recalld.toml` only sets the MCP session default and does not auto-create it.
+#   4. Set only `namespace` here. In daemon mode, `recalld mcp` connects to the
+#      shared daemon and only passes the resolved `namespace` and `timezone`;
+#      per-namespace FSRS decay policies are stored in `~/.recalld/data`, not TOML.
+#
+# Valid namespace names: 1-64 ASCII bytes matching ^[a-zA-Z0-9_-]{1,64}$
+namespace = "project-example"

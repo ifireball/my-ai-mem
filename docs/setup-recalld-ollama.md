@@ -66,7 +66,7 @@ mkdir -p ~/.recalld
 cp templates/recalld/config.toml ~/.recalld/config.toml
 ```
 
-See [templates/recalld/config.toml](../templates/recalld/config.toml).
+See [templates/recalld/config.toml](../templates/recalld/config.toml). For single-namespace mode (`[namespaces] mode = "single"`), the structured tag taxonomy, and FSRS decay policy tuning, see [docs/namespace-taxonomy.md](namespace-taxonomy.md).
 
 ## 5. Run & Verify `recalld`
 
