@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Verify local recalld + socket-activated Ollama setup.
+# Verify local recalld + socket-activated Ollama + Orca MCP setup.
 # Usage:
 #   ./scripts/verify-setup.sh           # Full check (wakes Ollama to verify embeddings)
-#   ./scripts/verify-setup.sh --quick   # Non-waking check (tools, systemd, chezmoi, daemon RPC)
+#   ./scripts/verify-setup.sh --quick   # Non-waking check (tools, systemd, chezmoi, daemon RPC, Orca MCP)
 set -euo pipefail
 
 QUICK=0
@@ -217,10 +217,57 @@ else:
   fi
 fi
 
-if [[ "$QUICK" -eq 1 ]]; then
-  printf '\n5. Ollama embedding checks skipped (--quick)\n'
+printf '\n5. Orca MCP server registration\n'
+orca_bin=""
+if [[ -n "${ORCA_CLI_COMMAND:-}" && -x "${ORCA_CLI_COMMAND}" ]]; then
+  orca_bin="${ORCA_CLI_COMMAND}"
+elif command -v orca-ide >/dev/null 2>&1; then
+  orca_bin="$(command -v orca-ide)"
+fi
+
+if [[ -z "$orca_bin" ]]; then
+  warn "Orca CLI not found (set ORCA_CLI_COMMAND or install orca-ide); skipped MCP check"
 else
-  printf '\n5. Ollama model & embedding check (wakes socket)\n'
+  orca_mcp_json="$("$orca_bin" mcp list --json 2>/dev/null || true)"
+  if [[ -z "$orca_mcp_json" ]]; then
+    warn "Orca runtime unreachable via $orca_bin mcp list --json; skipped MCP check"
+  else
+    mcp_check="$(printf '%s' "$orca_mcp_json" | python3 -c '
+import json, sys
+try:
+    data = json.load(sys.stdin)
+except Exception as e:
+    print(f"WARN|invalid JSON from orca mcp list: {e}")
+    sys.exit(0)
+if not data.get("ok"):
+    print("WARN|orca mcp list returned ok=false")
+    sys.exit(0)
+servers = (data.get("result") or {}).get("servers") or []
+rec = next((s for s in servers if s.get("name") == "recalld"), None)
+if rec is None:
+    print("FAIL|recalld not found in Orca MCP Settings")
+    sys.exit(0)
+transport = rec.get("transport", "?")
+agents_off = rec.get("agentsOff") or []
+enabled_new = bool(rec.get("enabledForNewWorkspaces"))
+if not enabled_new or agents_off:
+    print(f"WARN|recalld registered (transport={transport}, enabledForNewWorkspaces={enabled_new}, agentsOff={agents_off})")
+else:
+    print(f"OK|recalld registered (transport={transport}, enabledForNewWorkspaces=True, agentsOff=[])")
+' 2>&1 || true)"
+    case "$mcp_check" in
+      OK\|*)   pass "${mcp_check#OK|}" ;;
+      WARN\|*) warn "${mcp_check#WARN|}" ;;
+      FAIL\|*) fail "${mcp_check#FAIL|}" ;;
+      *)       warn "unexpected orca mcp check output: $mcp_check" ;;
+    esac
+  fi
+fi
+
+if [[ "$QUICK" -eq 1 ]]; then
+  printf '\n6. Ollama embedding checks skipped (--quick)\n'
+else
+  printf '\n6. Ollama model & embedding check (wakes socket)\n'
   if command -v ollama >/dev/null 2>&1 && ollama list 2>/dev/null | awk 'NR>1 {print $1}' | grep -Fxq "$EMBED_MODEL"; then
     pass "ollama model present: $EMBED_MODEL"
   else

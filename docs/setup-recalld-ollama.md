@@ -79,7 +79,7 @@ Run the bundled verification script at any time:
 
 Or run the checks manually:
 
-- **Unix-socket daemon** (used by `recalld mcp` and `recalld ui`):
+- **Unix-socket daemon** (used by `recalld mcp` and `recalld ui`; see [docs/mcp-setup.md](mcp-setup.md) for Orca MCP wiring):
   ```bash
   recalld daemon start
   recalld daemon status
