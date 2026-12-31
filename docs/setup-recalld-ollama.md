@@ -7,8 +7,8 @@ This guide documents the local Fedora GNOME setup for `calebevans/recalld` backe
 Install native `recalld` (which bundles both `recalld` with the embedded `recalld ui` web dashboard and `recalld-cli`) and `ollama` globally via `mise`:
 
 ```bash
-mise use -g github:calebevans/recalld
-mise use -g ollama
+mise use -g github:calebevans/recalld@2.2.0
+mise use -g ollama@0.40.26
 ```
 
 See [templates/mise/tools.toml](../templates/mise/tools.toml) for the corresponding `[tools]` entries.
